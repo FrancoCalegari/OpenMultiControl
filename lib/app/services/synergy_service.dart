@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
 import 'package:screen_retriever/screen_retriever.dart';
@@ -12,6 +13,7 @@ import 'package:uni_control_hub/app/models/client_alias.dart';
 import 'package:uni_control_hub/app/models/screen_config.dart';
 import 'package:uni_control_hub/app/models/screen_link.dart';
 import 'package:uni_control_hub/app/models/screen_options.dart';
+import 'package:uni_control_hub/app/services/communication_service.dart';
 import 'package:uni_control_hub/app/services/native_communication.dart';
 import 'package:uni_control_hub/app/services/storage_service.dart';
 import 'package:uni_control_hub/app/synergy/synergy_config.dart';
@@ -31,7 +33,10 @@ class SynergyService {
   Signal<String?> toggleKeyStroke = Signal(null);
   Signal<bool> cursorLocked = Signal(false);
   Signal<Size?> hostScreenSize = Signal(null);
+  Signal<List<String>> activeEdgeNames = Signal([]);
   final List<Rect> _inputCaptureZones = [];
+  Set<String> _configuredAliasNames = {};
+  bool _restartingForLinks = false;
 
   List<ClientAlias> clientAliases = <ClientAlias>[
     ClientAlias.left(),
@@ -104,7 +109,10 @@ class SynergyService {
     }
   }
 
-  Future<void> startServer(BuildContext context) async {
+  Future<void> startServer(
+    BuildContext? context, {
+    bool reconnectClients = true,
+  }) async {
     if (!await validatePermission(context)) {
       return;
     }
@@ -126,8 +134,17 @@ class SynergyService {
       logInfo("Asked for permission");
     }
 
+    final activeAliases = activeClientAliases;
+    _configuredAliasNames = activeAliases.map((e) => e.name).toSet();
+    activeEdgeNames.value = activeAliases.map((e) => e.name).toList();
+
     String configPath = await fileService.configPath(
-      _config(protocol: useDeskflow ? 'synergy' : null),
+      buildConfig(
+        serverName: serverName,
+        activeAliases: activeAliases,
+        protocol: useDeskflow ? 'synergy' : null,
+        toggleKeyStroke: toggleKeyStroke.value,
+      ),
     );
     logInfo('Synergy Config: $configPath');
 
@@ -162,6 +179,70 @@ class SynergyService {
 
     logInfo("Server started with pid: $pid");
     storageService.synergyProcessId = pid;
+
+    if (pid != null && reconnectClients) {
+      await Future.delayed(const Duration(milliseconds: 350));
+      await _connectWaitingClients();
+    }
+  }
+
+  List<ClientAlias> get activeClientAliases {
+    if (!GetIt.instance.isRegistered<CommunicationService>()) {
+      return const [];
+    }
+    final seen = <String>{};
+    final aliases = <ClientAlias>[];
+    for (final client in CommunicationService.to.devices) {
+      if (!client.wantConnected) continue;
+      final alias = client.clientAlias.value;
+      if (seen.add(alias.name)) {
+        aliases.add(alias);
+      }
+    }
+    return aliases;
+  }
+
+  Future<bool> syncActiveLinks() async {
+    if (!isSynergyServerRunning.value || _restartingForLinks) {
+      activeEdgeNames.value = activeClientAliases.map((e) => e.name).toList();
+      return false;
+    }
+    final newAliasNames = activeClientAliases.map((e) => e.name).toSet();
+    if (setEquals(newAliasNames, _configuredAliasNames)) {
+      return false;
+    }
+
+    _restartingForLinks = true;
+    try {
+      logInfo(
+        'Updating active screen links: $_configuredAliasNames -> $newAliasNames',
+      );
+      if (GetIt.instance.isRegistered<CommunicationService>()) {
+        for (final client in CommunicationService.to.devices) {
+          client.disconnectSynergyServer(notifyConnectionState: false);
+        }
+      }
+      await stopServer();
+      await Future.delayed(const Duration(milliseconds: 150));
+      await startServer(null, reconnectClients: false);
+      await Future.delayed(const Duration(milliseconds: 350));
+      await _connectWaitingClients();
+      return true;
+    } finally {
+      _restartingForLinks = false;
+    }
+  }
+
+  Future<void> _connectWaitingClients() async {
+    if (!isSynergyServerRunning.value ||
+        !GetIt.instance.isRegistered<CommunicationService>()) {
+      return;
+    }
+    for (final client in CommunicationService.to.devices) {
+      if (client.wantConnected && !client.isConnected.value) {
+        await client.connectSynergySever();
+      }
+    }
   }
 
   void onLogs(String logs) {
@@ -273,12 +354,12 @@ class SynergyService {
     _handleServerStopped();
   }
 
-  Future<bool> validatePermission(BuildContext context) async {
+  Future<bool> validatePermission(BuildContext? context) async {
     if (Capabilities.isLinuxWayland) {
       final deskflowPath = await fileService.deskflowCorePath;
       if (deskflowPath == null) {
         logError("Wayland session detected, but deskflow-core was not found");
-        if (context.mounted) {
+        if (context == null || context.mounted) {
           DialogHandler.showError(
             "Wayland session detected. Please install 'deskflow' (sudo apt install deskflow) to capture mouse and keyboard on Wayland.",
           );
@@ -297,7 +378,7 @@ class SynergyService {
       logInfo("HaveAccessibilityPermission: $haveAccessibilityPermission");
       if (!haveAccessibilityPermission) {
         logError("Accessibility Permission not granted");
-        if (context.mounted) {
+        if (context == null || context.mounted) {
           DialogHandler.showError(
             "Please grant Accessibility Permission, if already enabled, remove that and enable again",
           );
@@ -308,29 +389,36 @@ class SynergyService {
     return true;
   }
 
-  SynergyConfig _config({String? protocol}) {
+  static SynergyConfig buildConfig({
+    required String serverName,
+    required List<ClientAlias> activeAliases,
+    String? protocol,
+    String? toggleKeyStroke,
+  }) {
     return SynergyConfig(
       screens: [
         ScreenConfig(serverName),
-        ...clientAliases.map((e) => ScreenConfig(e.name)),
+        ...activeAliases.map((e) => ScreenConfig(e.name)),
       ],
-      links: [
-        ScreenLink(
-          serverName,
-          clientAliases
-              .map((e) => Connection(e.direction.value, e.name))
-              .toList(),
-        ),
-        ...clientAliases.map((e) => ScreenLink(
-              e.name,
-              [Connection(e.direction.value.opposite(), serverName)],
-            )),
-      ],
+      links: activeAliases.isEmpty
+          ? const []
+          : [
+              ScreenLink(
+                serverName,
+                activeAliases
+                    .map((e) => Connection(e.direction.value, e.name))
+                    .toList(),
+              ),
+              ...activeAliases.map((e) => ScreenLink(
+                    e.name,
+                    [Connection(e.direction.value.opposite(), serverName)],
+                  )),
+            ],
       options: ScreenOptions(
         protocol: protocol,
         clipboardSharing: false,
-        relativeMouseMoves: toggleKeyStroke.value != null,
-        toggleKeyStroke: toggleKeyStroke.value,
+        relativeMouseMoves: toggleKeyStroke != null,
+        toggleKeyStroke: toggleKeyStroke,
       ),
     );
   }

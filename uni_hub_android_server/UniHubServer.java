@@ -20,7 +20,7 @@ public class UniHubServer extends Thread {
     private final static byte CMD_WRITE = 2;
     private final static byte CMD_CLOSE = 3;
     private final static byte CMD_CLOSE_ALL = 4;
-    private final static String VERSION = "0.0.1";
+    private final static String VERSION = "0.0.2";
 
     // Args
     private static String deviceId;
@@ -29,7 +29,7 @@ public class UniHubServer extends Thread {
     private static int port;
 
     public static void main(String... args) {
-        if (args.length > 0 && args[0].equals("-v") || args[0].equals("--version")) {
+        if (args.length > 0 && (args[0].equals("-v") || args[0].equals("--version"))) {
             System.out.println(VERSION);
             System.exit(0);
             return;
@@ -91,6 +91,7 @@ public class UniHubServer extends Thread {
 
     private static void connectToServer(String host, int port) {
         try (Socket socket = new Socket(host, port)) {
+            socket.setTcpNoDelay(true);
             bufferedOutputStream = new BufferedOutputStream(socket.getOutputStream(), 1024);
             notifyServer();
             listenToServer(socket.getInputStream());
@@ -115,26 +116,35 @@ public class UniHubServer extends Thread {
     private static void notifyServer() {
         if (deviceId == null) {
             System.out.println("Device ID is not set");
-            sendOutput("Device ID is not set");
+            sendOutput("Device ID is not set\n");
             return;
         }
-        sendOutput("device_id:" + deviceId);
+        sendOutput("device_id:" + deviceId + "\n");
     }
 
     private static void listenToServer(InputStream inputStream) throws IOException {
-        byte[] buffer = new byte[1024];
-        int bytesRead;
-        while ((bytesRead = inputStream.read(buffer)) != -1) {
-            handleCommand(buffer, bytesRead);
+        DataInputStream din = new DataInputStream(new BufferedInputStream(inputStream, 4096));
+        while (true) {
+            int len;
+            try {
+                len = din.readUnsignedShort();
+            } catch (EOFException e) {
+                break;
+            }
+            if (len < 2 || len > 4096) {
+                throw new IOException("Invalid frame length: " + len);
+            }
+            byte[] frame = new byte[len];
+            din.readFully(frame);
+            byte command = frame[0];
+            byte deviceId = frame[1];
+            byte[] data = Arrays.copyOfRange(frame, 2, len);
+            handleCommand(command, deviceId, data);
         }
         System.out.println("Connection closed");
     }
 
-    private static void handleCommand(byte[] buffer, int bytesRead) throws IOException {
-        byte command = buffer[0];
-        byte deviceId = buffer[1];
-        byte[] data = Arrays.copyOfRange(buffer, 2, bytesRead);
-        // System.out.println("Command: " + command + " DeviceID: " + deviceId + " Data: " + Arrays.toString(data));
+    private static void handleCommand(byte command, byte deviceId, byte[] data) throws IOException {
         switch (command) {
             case CMD_OPEN:
                 open(deviceId, data);
@@ -149,7 +159,7 @@ public class UniHubServer extends Thread {
                 closeAll();
                 break;
             default:
-                sendOutput("Unknown command");
+                sendOutput("Unknown command\n");
                 break;
         }
     }
@@ -197,11 +207,12 @@ public class UniHubServer extends Thread {
     }
 
     private static byte[] buildUhidCreateReq(byte[] reportDesc) {
-       byte[] empty = new byte[256];
+        byte[] empty = new byte[256];
+        byte[] name = "OpenMultiControl".getBytes(StandardCharsets.US_ASCII);
         ByteBuffer buf = ByteBuffer.allocate(280 + reportDesc.length).order(ByteOrder.nativeOrder());
         buf.putInt(11);
-        buf.put("unihub".getBytes(StandardCharsets.US_ASCII));
-        buf.put(empty, 0, 256 - "unihub".length());
+        buf.put(name);
+        buf.put(empty, 0, 256 - name.length);
         buf.putShort((short) reportDesc.length);
         buf.putShort((short) 0x06);
         buf.putInt(0); // vendor id

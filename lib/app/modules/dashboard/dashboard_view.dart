@@ -87,9 +87,13 @@ class _DashboardViewState extends State<DashboardView> with WindowListener {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Uni Control Hub'),
+        title: const Text(
+          AppData.appName,
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
         centerTitle: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -98,24 +102,27 @@ class _DashboardViewState extends State<DashboardView> with WindowListener {
       body: SizedBox(
         width: double.infinity,
         child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Column(
             children: [
-              const SizedBox(height: 5),
               LottieBuilder.asset(
                 AppAssets.mouseAnim,
-                height: 140,
+                height: 120,
               ),
-              const SizedBox(height: 20),
-              const Text(
-                "Control your devices with same mouse and keyboard",
-                style: TextStyle(color: Colors.grey),
+              const SizedBox(height: 8),
+              Text(
+                "Control your devices seamlessly with one mouse and keyboard",
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
               ),
+              const SizedBox(height: 16),
               SizedBox(
-                width: min(450, MediaQuery.sizeOf(context).width),
+                width: min(500, MediaQuery.sizeOf(context).width),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(height: 20),
                     Watch((_) => _appService.userInternalServer.value
                         ? const ServerStateTile()
                         : const SynergyServerClientTile()),
@@ -125,7 +132,7 @@ class _DashboardViewState extends State<DashboardView> with WindowListener {
                     const SizedBox(height: 20),
                     const _ClientTitleWidget(),
                     const _CursorLockedWidget(),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     const _ClientsListWidget(),
                   ],
                 ),

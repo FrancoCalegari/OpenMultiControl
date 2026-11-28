@@ -32,9 +32,13 @@ class ClientScreen extends ScreenInterface {
   int relativeX = 0;
   int relativeY = 0;
   int? buttonPressed;
+  int _pendingDx = 0;
+  int _pendingDy = 0;
+  bool _isFlushingMouse = false;
 
   @override
   void mouseDown(int buttonID) {
+    _flushImmediateMouseDeltas();
     var reportData = Uint8List(5);
     reportData[0] = 0x02; // Report ID
     reportData[1] = buttonID; // Button state
@@ -47,6 +51,7 @@ class ClientScreen extends ScreenInterface {
 
   @override
   void mouseUp(int buttonID) {
+    _flushImmediateMouseDeltas();
     var reportData = Uint8List(5);
     reportData[0] = 0x02; // Report ID
     reportData[1] = 0; // Button state
@@ -65,19 +70,20 @@ class ClientScreen extends ScreenInterface {
   void mouseMove(int x, int y) {
     final dx = x - relativeX;
     final dy = y - relativeY;
-    _sendRelativeMouseMove(dx, dy);
     relativeX = x;
     relativeY = y;
+    _queueMouseMove(dx, dy);
     onMouseMove?.call(x, y);
   }
 
   @override
   void mouseRelativeMove(int x, int y) {
-    _sendRelativeMouseMove(x, y);
+    _queueMouseMove(x, y);
   }
 
   @override
   void mouseWheel(int x, int y) {
+    _flushImmediateMouseDeltas();
     int wheel = x != 0 ? x : y;
     // convert wheel in +1 or -1
     if (_storageService.invertMouseScroll) {
@@ -201,6 +207,53 @@ class ClientScreen extends ScreenInterface {
       report[1] = textToMask(char);
       report[3] = byte;
       await _addInputReport(report);
+    }
+  }
+
+  void _queueMouseMove(int dx, int dy) {
+    if (dx == 0 && dy == 0) return;
+    _pendingDx += dx;
+    _pendingDy += dy;
+    if (!_isFlushingMouse) {
+      _flushMouseLoop();
+    }
+  }
+
+  void _flushImmediateMouseDeltas() {
+    if (_pendingDx == 0 && _pendingDy == 0) return;
+    final dx = _pendingDx;
+    final dy = _pendingDy;
+    _pendingDx = 0;
+    _pendingDy = 0;
+    _sendRelativeMouseMove(dx, dy);
+  }
+
+  Future<void> _flushMouseLoop() async {
+    _isFlushingMouse = true;
+    try {
+      while (_pendingDx != 0 || _pendingDy != 0) {
+        final dx = _pendingDx;
+        final dy = _pendingDy;
+        _pendingDx = 0;
+        _pendingDy = 0;
+        int remX = dx;
+        int remY = dy;
+        while (remX != 0 || remY != 0) {
+          final int stepX = remX.clamp(-127, 127);
+          final int stepY = remY.clamp(-127, 127);
+          final reportData = Uint8List(5);
+          reportData[0] = 0x02; // Report ID
+          reportData[1] = buttonPressed ?? 0; // Button state
+          reportData[2] = stepX & 0xFF; // X movement (int8)
+          reportData[3] = stepY & 0xFF; // Y movement (int8)
+          reportData[4] = 0; // Wheel movement
+          await _addInputReport(reportData);
+          remX -= stepX;
+          remY -= stepY;
+        }
+      }
+    } finally {
+      _isFlushingMouse = false;
     }
   }
 

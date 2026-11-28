@@ -23,8 +23,9 @@ Future<void> _initialize() async {
   // Set default window size
   await windowManager.ensureInitialized();
   WindowOptions windowOptions = const WindowOptions(
-    size: Size(500, 800),
-    minimumSize: Size(300, 600),
+    size: Size(540, 820),
+    minimumSize: Size(360, 620),
+    title: AppData.appName,
   );
 
   windowManager.waitUntilReadyToShow(windowOptions, () async {
@@ -47,13 +48,38 @@ Future<void> _initialize() async {
 void main() async {
   await _initialize();
 
+  const seedColor = Color(0xFF2563EB);
   runApp(
     MaterialApp(
       debugShowCheckedModeBanner: false,
       navigatorKey: AppService.to.navigatorKey,
       title: AppData.appName,
-      theme: ThemeData.light(),
-      darkTheme: ThemeData.dark(),
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: seedColor,
+          brightness: Brightness.light,
+        ),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
+      darkTheme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: seedColor,
+          brightness: Brightness.dark,
+        ),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
       themeMode: ThemeMode.system,
       home: const DashboardView(),
     ),

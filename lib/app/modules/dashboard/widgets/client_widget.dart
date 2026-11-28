@@ -10,42 +10,101 @@ class ClientWidget extends StatelessWidget {
   final Client client;
   const ClientWidget({super.key, required this.client});
 
+  String get _transportLabel {
+    switch (client.type) {
+      case ClientType.ble:
+        return "BLE";
+      case ClientType.usb:
+        return "USB AOA";
+      case ClientType.uhid:
+        return client.id.contains(':') ? "ADB Wi-Fi" : "ADB USB";
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Watch((_) => Card(
-          child: Column(
-            children: [
-              ListTile(
-                leading: Icon(
+    final colorScheme = Theme.of(context).colorScheme;
+    return Watch((_) {
+      final isConnected = client.isConnected.value;
+      final size = client.screenSize.value;
+      return Card(
+        color: colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: isConnected
+                ? colorScheme.primary.withValues(alpha: 0.35)
+                : colorScheme.outlineVariant.withValues(alpha: 0.45),
+          ),
+        ),
+        child: Column(
+          children: [
+            ListTile(
+              leading: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: isConnected
+                      ? colorScheme.primaryContainer
+                      : colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
                   client.type == ClientType.ble
                       ? Icons.bluetooth
                       : client.type == ClientType.usb
                           ? Icons.usb
                           : Icons.adb,
-                ),
-                title: Text(
-                  client.id,
-                  style: Theme.of(context).textTheme.labelLarge,
-                ),
-                trailing: Switch.adaptive(
-                  value: client.isConnected.value,
-                  onChanged: (value) {
-                    client.toggleConnection();
-                  },
+                  color: isConnected
+                      ? colorScheme.onPrimaryContainer
+                      : colorScheme.onSurfaceVariant,
                 ),
               ),
-              const Divider(),
-              Row(
+              title: Text(
+                client.id,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                _transportLabel,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+              ),
+              trailing: Switch.adaptive(
+                value: isConnected,
+                onChanged: (value) {
+                  client.toggleConnection();
+                },
+              ),
+            ),
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              child: Row(
                 children: [
-                  const SizedBox(width: 16.0),
                   _DirectionWidget(client: client),
                   const Spacer(),
-                  Text(
-                    "${client.screenSize.value.width.toInt()}×${client.screenSize.value.height.toInt()}",
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: Colors.grey,
-                        ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      "${size.width.toInt()}×${size.height.toInt()}",
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w500,
+                          ),
+                    ),
                   ),
+                  const SizedBox(width: 4),
                   IconButton(
                     tooltip: 'Screen dimensions & cursor preview',
                     onPressed: () {
@@ -60,10 +119,12 @@ class ClientWidget extends StatelessWidget {
                   ),
                 ],
               ),
-              _ErrorWidget(client.error.value),
-            ],
-          ),
-        ));
+            ),
+            _ErrorWidget(client.error.value),
+          ],
+        ),
+      );
+    });
   }
 }
 

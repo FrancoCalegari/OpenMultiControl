@@ -14,7 +14,10 @@ class UsbHidDevice {
   UsbHidDevice(this._libusb, this.usbDevice);
 
   Pointer<libusb_device_handle>? _devHandle;
+  Pointer<UnsignedChar>? _eventBuffer;
+  static const int _eventBufferSize = 16;
   final int _defaultTimeOut = 1000;
+  final int _eventTimeOut = 50;
   final int _aoaRegisterHid = 54;
   final int _aoaUnregisterHid = 55;
   final int _aoaSetHidReportDesc = 56;
@@ -46,6 +49,7 @@ class UsbHidDevice {
       throw 'FAILED_TO_OPEN_DEVICE';
     }
     _devHandle = handle;
+    _eventBuffer ??= ffi.calloc<UnsignedChar>(_eventBufferSize);
     if (loadDescription) _loadDescription(handle);
     isOpened = true;
   }
@@ -55,6 +59,10 @@ class UsbHidDevice {
       _libusb.libusb_close(_devHandle!);
       _devHandle = null;
       isOpened = false;
+    }
+    if (_eventBuffer != null) {
+      ffi.calloc.free(_eventBuffer!);
+      _eventBuffer = null;
     }
   }
 
@@ -157,13 +165,13 @@ class UsbHidDevice {
     int request = _aoaSendHidEvent;
     int value = 0;
     int index = 0;
-    final Pointer<UnsignedChar> buffer = ffi.calloc<UnsignedChar>(size);
+    final bool useReusable = _eventBuffer != null && size <= _eventBufferSize;
+    final Pointer<UnsignedChar> buffer =
+        useReusable ? _eventBuffer! : ffi.calloc<UnsignedChar>(size);
     try {
       for (int i = 0; i < size; i++) {
         buffer[i] = event[i];
       }
-      int length = size;
-      int timeout = _defaultTimeOut;
       int r = _libusb.libusb_control_transfer(
         _devHandle!,
         requestType,
@@ -171,12 +179,14 @@ class UsbHidDevice {
         value,
         index,
         buffer,
-        length,
-        timeout,
+        size,
+        _eventTimeOut,
       );
       if (r < 0) throw _errorMessage(r);
     } finally {
-      ffi.calloc.free(buffer);
+      if (!useReusable) {
+        ffi.calloc.free(buffer);
+      }
     }
   }
 

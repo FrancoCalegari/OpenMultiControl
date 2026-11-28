@@ -1,4 +1,4 @@
-# UniControlHub
+# OpenMultiControl
 
 [![](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/rohitsangwan01)
 ![Downloads](https://img.shields.io/github/downloads/rohitsangwan01/uni_control_hub/total.svg)

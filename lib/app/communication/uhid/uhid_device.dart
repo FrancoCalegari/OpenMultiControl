@@ -17,6 +17,11 @@ class UhidDevice {
   });
 
   Future<String> init() async {
+    try {
+      socket?.setOption(SocketOption.tcpNoDelay, true);
+    } catch (e) {
+      logDebug('Failed to set tcpNoDelay on UHID socket: $e');
+    }
     Completer<String> deviceIdCompleter = Completer();
     _clientServiceSubscription = socket?.listen((data) {
       String response = utf8.decode(data, allowMalformed: true).trim();
@@ -82,6 +87,13 @@ class _UhidServerMessage {
     int deviceId = 1,
     List<int> data = const [0],
   }) {
-    bytes = [command, deviceId, ...data];
+    final int payloadLength = 2 + data.length;
+    bytes = [
+      (payloadLength >> 8) & 0xFF,
+      payloadLength & 0xFF,
+      command,
+      deviceId,
+      ...data,
+    ];
   }
 }

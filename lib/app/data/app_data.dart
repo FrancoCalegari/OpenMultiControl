@@ -1,6 +1,6 @@
 class AppData {
   // App name without space
-  static const String appName = "UniControlHub";
+  static const String appName = "OpenMultiControl";
 
   static const gitIssueUrl =
       "https://github.com/rohitsangwan01/uni_control_hub/issues";

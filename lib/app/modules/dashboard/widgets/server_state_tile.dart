@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:signals_flutter/signals_flutter.dart';
+import 'package:uni_control_hub/app/data/capabilities.dart';
 import 'package:uni_control_hub/app/data/info_data.dart';
 import 'package:uni_control_hub/app/data/dialog_handler.dart';
 import 'package:uni_control_hub/app/services/synergy_service.dart';
@@ -9,17 +10,83 @@ class ServerStateTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Watch((_) => Card(
+    final synergyService = SynergyService.to;
+    final colorScheme = Theme.of(context).colorScheme;
+    return Watch((_) {
+      final isRunning = synergyService.isSynergyServerRunning.value;
+      final hostSize = synergyService.hostScreenSize.value;
+      final edges = synergyService.activeEdgeNames.value;
+      final backendLabel = Capabilities.isLinuxWayland
+          ? "Wayland · Deskflow"
+          : "Desktop Server";
+      final sizeLabel = hostSize != null
+          ? "${hostSize.width.toInt()}×${hostSize.height.toInt()}"
+          : "Detecting...";
+      final edgeLabel = edges.isEmpty ? "No edges linked" : edges.join(", ");
+
+      return Card(
+        color: colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: isRunning
+                ? colorScheme.primary.withValues(alpha: 0.45)
+                : colorScheme.outlineVariant.withValues(alpha: 0.5),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: ListTile(
+            leading: Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: isRunning
+                    ? colorScheme.primaryContainer
+                    : colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                isRunning ? Icons.hub : Icons.hub_outlined,
+                color: isRunning
+                    ? colorScheme.onPrimaryContainer
+                    : colorScheme.onSurfaceVariant,
+              ),
+            ),
             title: Row(
               children: [
-                const Text("Start Server"),
-                const SizedBox(width: 5),
+                const Text(
+                  "Input Server",
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isRunning
+                        ? Colors.green.withValues(alpha: 0.16)
+                        : colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    isRunning ? "Active" : "Stopped",
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: isRunning
+                              ? Colors.green.shade600
+                              : colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ),
+                const SizedBox(width: 4),
                 InkWell(
                   onTap: () {
                     DialogHandler.showInfoDialog(
                       context: context,
-                      title: "Clients",
+                      title: "Server",
                       text: serverInfoText,
                     );
                   },
@@ -30,27 +97,24 @@ class ServerStateTile extends StatelessWidget {
                 )
               ],
             ),
-            subtitle: Builder(
-              builder: (context) {
-                final hostSize = SynergyService.to.hostScreenSize.value;
-                final sizeLabel = hostSize != null
-                    ? " (Host: ${hostSize.width.toInt()}×${hostSize.height.toInt()})"
-                    : "";
-                return Text(
-                  "Start server to capture mouse and keyboard events$sizeLabel",
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: Colors.grey,
-                      ),
-                );
-              },
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                "$backendLabel · Host $sizeLabel · Edges: $edgeLabel",
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+              ),
             ),
             trailing: Switch.adaptive(
-              value: SynergyService.to.isSynergyServerRunning.value,
+              value: isRunning,
               onChanged: (_) {
-                SynergyService.to.toggleServer(context);
+                synergyService.toggleServer(context);
               },
             ),
           ),
-        ));
+        ),
+      );
+    });
   }
 }

@@ -14,10 +14,27 @@ class AppDrawer extends StatelessWidget {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Image.asset(
-              AppImages.iconCircle,
-              height: 100,
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+            child: Column(
+              children: [
+                Image.asset(
+                  AppImages.iconCircle,
+                  height: 84,
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  AppData.appName,
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+                Text(
+                  "v${AppService.to.appVersion}",
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ],
             ),
           ),
           const Divider(),
@@ -59,9 +76,9 @@ class AppDrawer extends StatelessWidget {
                     image: AssetImage(AppImages.iconCircle),
                     height: 50,
                   ),
-                  applicationName: "Uni Control Hub",
+                  applicationName: AppData.appName,
                   applicationVersion: "v${AppService.to.appVersion}",
-                  applicationLegalese: "© 2024 Uni Control Hub",
+                  applicationLegalese: "© 2026 OpenMultiControl",
                 ),
               );
             },

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 import 'package:synergy_client_dart/synergy_client_dart.dart';
 import 'package:uni_control_hub/app/client/client_screen.dart';
+import 'package:uni_control_hub/app/client/low_latency_socket_server.dart';
 import 'package:uni_control_hub/app/data/dialog_handler.dart';
 import 'package:uni_control_hub/app/data/logger.dart';
 import 'package:uni_control_hub/app/models/client_alias.dart';
@@ -38,6 +39,8 @@ class Client {
   );
 
   bool _lastConnectedValue = false;
+  bool wantConnected = true;
+  bool _hasDetectedScreenSize = false;
   SynergyClientDart? _synergyClient;
 
   Client({
@@ -72,6 +75,7 @@ class Client {
     if (type == ClientType.ble) return null;
     final detected = await AdbService.to.getDeviceScreenSize(id);
     if (detected == null) return null;
+    _hasDetectedScreenSize = true;
     logInfo(
       "Detected screen size for $id: ${detected.width.toInt()}x${detected.height.toInt()}",
     );
@@ -99,26 +103,35 @@ class Client {
     onConnectionUpdate?.call(isConnected.value);
   }
 
-  void changeAlias(ClientAlias? alias) {
+  Future<void> changeAlias(ClientAlias? alias) async {
     if (alias == null) return;
     bool isSameDirection = alias.name == clientAlias.value.name;
     if (isSameDirection) {
       logInfo("Client $id is already in the same direction");
       return;
     }
-    if (!isConnected.value) return;
     clientAlias.value = alias;
     _storageService.setClientAlias(id, alias.name);
-    reConnectClient();
+    if (!wantConnected) return;
+    final restarted = await SynergyService.to.syncActiveLinks();
+    if (!restarted) {
+      await reConnectClient();
+    }
   }
 
-  void toggleConnection() {
-    isConnected.value = !isConnected.value;
-    _setConnected(isConnected.value);
-    if (isConnected.value) {
-      connectSynergySever();
+  Future<void> toggleConnection() async {
+    final targetState = !isConnected.value;
+    wantConnected = targetState;
+    isConnected.value = targetState;
+    _setConnected(targetState);
+    if (targetState) {
+      final restarted = await SynergyService.to.syncActiveLinks();
+      if (!restarted) {
+        await connectSynergySever();
+      }
     } else {
       disconnectSynergyServer();
+      await SynergyService.to.syncActiveLinks();
     }
   }
 
@@ -131,14 +144,16 @@ class Client {
   Future<void> connectSynergySever() async {
     error.value = null;
     try {
-      await detectScreenSize(syncWithServer: false);
+      if (!_hasDetectedScreenSize) {
+        await detectScreenSize(syncWithServer: false);
+      }
       SynergyClient? synergyCl = await _getAddress();
       logInfo("Synergy Client: $synergyCl");
       if (synergyCl == null) return;
       _synergyClient = SynergyClientDart();
       await _synergyClient?.connect(
         screen: screen,
-        synergyServer: SocketServer(
+        synergyServer: LowLatencySocketServer(
           synergyCl.serverAddress,
           synergyCl.serverPort,
         ),
