@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:signals_flutter/signals_flutter.dart';
 import 'package:synergy_client_dart/synergy_client_dart.dart';
 import 'package:uni_control_hub/app/client/client_screen.dart';
@@ -5,6 +6,7 @@ import 'package:uni_control_hub/app/data/dialog_handler.dart';
 import 'package:uni_control_hub/app/data/logger.dart';
 import 'package:uni_control_hub/app/models/client_alias.dart';
 import 'package:uni_control_hub/app/models/synergy_client.dart';
+import 'package:uni_control_hub/app/services/adb_service.dart';
 import 'package:uni_control_hub/app/services/storage_service.dart';
 import 'package:uni_control_hub/app/services/synergy_service.dart';
 import 'package:uni_control_hub/app/synergy/synergy_server.dart';
@@ -30,6 +32,10 @@ class Client {
     SynergyService.to.clientAliases.first,
     autoDispose: true,
   );
+  late final Signal<Size> screenSize = Signal(
+    _storageService.getClientSize(id) ?? _storageService.clientDefaultSize,
+    autoDispose: true,
+  );
 
   bool _lastConnectedValue = false;
   SynergyClientDart? _synergyClient;
@@ -40,8 +46,17 @@ class Client {
     required InputReportHandler inputReportHandler,
     this.onConnectionUpdate,
   }) {
+    // Try to load alias from cache before initializing ClientScreen
+    String? clientAliasCache = _storageService.getClientAlias(id);
+    clientAlias.value = SynergyService.to.clientAliases.firstWhere(
+      (element) => element.name == clientAliasCache,
+      orElse: () => SynergyService.to.clientAliases.first,
+    );
+
     screen = ClientScreen(
       direction: clientAlias.value.direction.value,
+      getDirectionCallback: () => clientAlias.value.direction.value,
+      getShapeCallback: () => screenSize.value,
       inputReportCallback: (report) => inputReportHandler(id, report),
       onConnectCallback: () => _setConnected(true),
       onDisconnectCallback: () => _setConnected(false),
@@ -51,13 +66,29 @@ class Client {
         DialogHandler.showError("Error connecting to Synergy Server: $error");
       },
     );
+  }
 
-    // Try to load alias from cache
-    String? clientAliasCache = _storageService.getClientAlias(id);
-    clientAlias.value = SynergyService.to.clientAliases.firstWhere(
-      (element) => element.name == clientAliasCache,
-      orElse: () => SynergyService.to.clientAliases.first,
+  Future<Size?> detectScreenSize({bool syncWithServer = true}) async {
+    if (type == ClientType.ble) return null;
+    final detected = await AdbService.to.getDeviceScreenSize(id);
+    if (detected == null) return null;
+    logInfo(
+      "Detected screen size for $id: ${detected.width.toInt()}x${detected.height.toInt()}",
     );
+    await updateScreenSize(detected, syncWithServer: syncWithServer);
+    return detected;
+  }
+
+  Future<void> updateScreenSize(
+    Size size, {
+    bool syncWithServer = true,
+  }) async {
+    final changed = screenSize.value != size;
+    screenSize.value = size;
+    await _storageService.setClientSize(id, size);
+    if (syncWithServer && changed && isConnected.value) {
+      screen.updateClientInfo?.call();
+    }
   }
 
   void _setConnected(bool connected) {
@@ -100,6 +131,7 @@ class Client {
   Future<void> connectSynergySever() async {
     error.value = null;
     try {
+      await detectScreenSize(syncWithServer: false);
       SynergyClient? synergyCl = await _getAddress();
       logInfo("Synergy Client: $synergyCl");
       if (synergyCl == null) return;
@@ -142,7 +174,7 @@ class Client {
 
     return SynergyClient(
       clientName: clientAlias.value.name,
-      serverAddress: await SynergyServer.address ?? "0.0.0.0",
+      serverAddress: await SynergyServer.address ?? "127.0.0.1",
       serverPort: SynergyServer.defaultPort,
     );
   }

@@ -14,6 +14,8 @@ class ClientScreen extends ScreenInterface {
   final VoidCallback onDisconnectCallback;
   final Function(String error) onErrorCallback;
   final Function(List<int>) inputReportCallback;
+  final Size Function()? getShapeCallback;
+  final Direction Function()? getDirectionCallback;
   final Direction direction;
 
   ClientScreen({
@@ -22,6 +24,8 @@ class ClientScreen extends ScreenInterface {
     required this.onConnectCallback,
     required this.onDisconnectCallback,
     required this.onErrorCallback,
+    this.getShapeCallback,
+    this.getDirectionCallback,
   });
 
   List<int> lastSent = List.filled(4, 0);
@@ -59,13 +63,9 @@ class ClientScreen extends ScreenInterface {
 
   @override
   void mouseMove(int x, int y) {
-    var reportData = Uint8List(5);
-    reportData[0] = 0x02; // Report ID
-    reportData[1] = buttonPressed ?? 0; // Button state
-    reportData[2] = x - relativeX; // X movement
-    reportData[3] = y - relativeY; // Y movement
-    reportData[4] = 0; // Wheel movement
-    _addInputReport(reportData);
+    final dx = x - relativeX;
+    final dy = y - relativeY;
+    _sendRelativeMouseMove(dx, dy);
     relativeX = x;
     relativeY = y;
     onMouseMove?.call(x, y);
@@ -73,15 +73,7 @@ class ClientScreen extends ScreenInterface {
 
   @override
   void mouseRelativeMove(int x, int y) {
-    var reportData = Uint8List(5);
-    reportData[0] = 0x02; // Report ID
-    reportData[1] = buttonPressed ?? 0; // Button state
-    reportData[2] = x; // X movement
-    reportData[3] = y; // Y movement
-    reportData[4] = 0; // Wheel movement
-    _addInputReport(reportData);
-    relativeX = x;
-    relativeY = y;
+    _sendRelativeMouseMove(x, y);
   }
 
   @override
@@ -112,7 +104,7 @@ class ClientScreen extends ScreenInterface {
 
   @override
   RectObj getShape() {
-    Size size = _storageService.clientDefaultSize;
+    Size size = getShapeCallback?.call() ?? _storageService.clientDefaultSize;
     return RectObj(width: size.width, height: size.height);
   }
 
@@ -169,18 +161,22 @@ class ClientScreen extends ScreenInterface {
   @override
   bool leave() {
     logInfo("ClientScreen: leave");
-    switch (direction) {
+    final shape = getShape();
+    final int horizontalSpan = shape.width.toInt().clamp(400, 4000);
+    final int verticalSpan = shape.height.toInt().clamp(400, 4000);
+    final activeDirection = getDirectionCallback?.call() ?? direction;
+    switch (activeDirection) {
       case Direction.left:
-        _moveMouseMultipleEvents(x: 4);
+        _sendRelativeMouseMove(horizontalSpan, 0);
         break;
       case Direction.right:
-        _moveMouseMultipleEvents(x: -4);
+        _sendRelativeMouseMove(-horizontalSpan, 0);
         break;
       case Direction.up:
-        _moveMouseMultipleEvents(y: 4);
+        _sendRelativeMouseMove(0, verticalSpan);
         break;
       case Direction.down:
-        _moveMouseMultipleEvents(y: -4);
+        _sendRelativeMouseMove(0, -verticalSpan);
         break;
     }
     return true;
@@ -208,18 +204,26 @@ class ClientScreen extends ScreenInterface {
     }
   }
 
-  void _moveMouseMultipleEvents({int? x, int? y, int count = 100}) {
-    for (int i = 0; i < count; i++) {
-      var reportData = Uint8List(5);
+  void _sendRelativeMouseMove(int dx, int dy) {
+    while (dx != 0 || dy != 0) {
+      final int stepX = dx.clamp(-127, 127);
+      final int stepY = dy.clamp(-127, 127);
+      final reportData = Uint8List(5);
       reportData[0] = 0x02; // Report ID
-      reportData[1] = 0; // Button state
-      reportData[2] = x ?? 0; // X movement
-      reportData[3] = y ?? 0; // Y movement
+      reportData[1] = buttonPressed ?? 0; // Button state
+      reportData[2] = stepX & 0xFF; // X movement (int8)
+      reportData[3] = stepY & 0xFF; // Y movement (int8)
       reportData[4] = 0; // Wheel movement
       _addInputReport(reportData);
+      dx -= stepX;
+      dy -= stepY;
     }
   }
 
-  Future<void> _addInputReport(List<int> inputReport) =>
-      inputReportCallback(inputReport);
+  Future<void> _addInputReport(List<int> inputReport) async {
+    final result = inputReportCallback(inputReport);
+    if (result is Future) {
+      await result;
+    }
+  }
 }

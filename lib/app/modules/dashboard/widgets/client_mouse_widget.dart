@@ -2,9 +2,11 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:signals_flutter/signals_flutter.dart';
 import 'package:uni_control_hub/app/client/client.dart';
+import 'package:uni_control_hub/app/data/dialog_handler.dart';
 import 'package:uni_control_hub/app/data/extensions.dart';
-import 'package:uni_control_hub/app/services/storage_service.dart';
+import 'package:uni_control_hub/app/services/synergy_service.dart';
 
 class ClientMouseWidget extends StatefulWidget {
   final Client client;
@@ -23,7 +25,7 @@ class _ClientMouseWidgetState extends State<ClientMouseWidget> {
   Size get _appShape => MediaQuery.sizeOf(context);
   double get _scaleX => min(500, _appShape.width) / _clientShape.width;
   double get _scaleY => min(600, _appShape.height) / _clientShape.height;
-  double get _scale => (_scaleX < _scaleY ? _scaleX : _scaleY) - 0.005;
+  double get _scale => max(0.01, (_scaleX < _scaleY ? _scaleX : _scaleY) - 0.005);
   Size get _scaledClientShape => Size(
         _clientShape.width * _scale,
         _clientShape.height * _scale,
@@ -32,9 +34,9 @@ class _ClientMouseWidgetState extends State<ClientMouseWidget> {
 
   @override
   void initState() {
-    _widthController.text = _clientShape.width.toString();
-    _heightController.text = _clientShape.height.toString();
+    _syncControllers(_clientShape);
     widget.client.screen.onMouseMove = (x, y) {
+      if (!mounted) return;
       setState(() {
         mouseMovement = (x, y);
       });
@@ -42,7 +44,12 @@ class _ClientMouseWidgetState extends State<ClientMouseWidget> {
     super.initState();
   }
 
-  void _updateClientSize() {
+  void _syncControllers(Size size) {
+    _widthController.text = size.width.toInt().toString();
+    _heightController.text = size.height.toInt().toString();
+  }
+
+  Future<void> _updateClientSize() async {
     if (!_formKey.currentState!.validate()) return;
     final width = double.tryParse(_widthController.text);
     final height = double.tryParse(_heightController.text);
@@ -50,23 +57,47 @@ class _ClientMouseWidgetState extends State<ClientMouseWidget> {
       width ?? _clientShape.width,
       height ?? _clientShape.height,
     );
-    StorageService.to.clientDefaultSize = size;
+    await widget.client.updateScreenSize(size, syncWithServer: false);
     _clientShape = size;
-    widget.client.reConnectClient();
-    // Restart server
-    setState(() {});
+    if (widget.client.isConnected.value) {
+      await widget.client.reConnectClient();
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _detectClientSize() async {
+    final detected = await widget.client.detectScreenSize(syncWithServer: false);
+    if (detected == null) {
+      DialogHandler.showError("Could not detect Android screen size via ADB");
+      return;
+    }
+    _clientShape = detected;
+    _syncControllers(detected);
+    if (widget.client.isConnected.value) {
+      await widget.client.reConnectClient();
+    }
+    if (mounted) {
+      setState(() {});
+      DialogHandler.showSuccess(
+        "Detected ${detected.width.toInt()}×${detected.height.toInt()}",
+      );
+    }
   }
 
   @override
   void dispose() {
     widget.client.screen.onMouseMove = null;
+    _widthController.dispose();
+    _heightController.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    double scaledMouseX = mouseMovement.$1.toDouble() * _scale;
-    double scaledMouseY = mouseMovement.$2.toDouble() * _scale;
+    double scaledMouseX = (mouseMovement.$1.toDouble() * _scale)
+        .clamp(0.0, max(0.0, _scaledClientShape.width - 16));
+    double scaledMouseY = (mouseMovement.$2.toDouble() * _scale)
+        .clamp(0.0, max(0.0, _scaledClientShape.height - 16));
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.client.id),
@@ -79,6 +110,17 @@ class _ClientMouseWidgetState extends State<ClientMouseWidget> {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 const SizedBox(height: 10),
+                Watch((_) {
+                  final hostSize = SynergyService.to.hostScreenSize.value;
+                  final hostText = hostSize != null
+                      ? "${hostSize.width.toInt()} × ${hostSize.height.toInt()}"
+                      : "Unknown";
+                  return Text(
+                    "Ubuntu Host Screen: $hostText",
+                    style: Theme.of(context).textTheme.bodySmall,
+                  );
+                }),
+                const SizedBox(height: 4),
                 const Text("Client's screen size from server's POV"),
                 const SizedBox(height: 6),
                 Column(
@@ -98,6 +140,7 @@ class _ClientMouseWidgetState extends State<ClientMouseWidget> {
                             top: scaledMouseY,
                             child: Icon(
                               Icons.circle,
+                              size: 16,
                               color: Theme.of(context).colorScheme.primary,
                             ),
                           ),
@@ -106,7 +149,7 @@ class _ClientMouseWidgetState extends State<ClientMouseWidget> {
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      "Client Absolute Movements: x: ${mouseMovement.$1}, y: ${mouseMovement.$2}",
+                      "Client Coordinates: x: ${mouseMovement.$1}, y: ${mouseMovement.$2}",
                     ),
                   ],
                 ),
@@ -164,11 +207,25 @@ class _ClientMouseWidgetState extends State<ClientMouseWidget> {
                     ),
                   ),
                 ),
-                SizedBox(
-                  width: MediaQuery.sizeOf(context).width * 0.9,
-                  child: ElevatedButton(
-                    onPressed: _updateClientSize,
-                    child: const Text("Update Client Size"),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: _updateClientSize,
+                          child: const Text("Update Client Size"),
+                        ),
+                      ),
+                      if (widget.client.type != ClientType.ble) ...[
+                        const SizedBox(width: 10),
+                        OutlinedButton.icon(
+                          onPressed: _detectClientSize,
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: const Text("Auto-Detect"),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 const SizedBox(height: 10),

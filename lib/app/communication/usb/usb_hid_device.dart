@@ -67,17 +67,21 @@ class UsbHidDevice {
     final Pointer<UnsignedChar> buffer = ffi.calloc<UnsignedChar>(0);
     int length = 0;
     int timeout = _defaultTimeOut;
-    int r = _libusb.libusb_control_transfer(
-      _devHandle!,
-      requestType,
-      request,
-      value,
-      index,
-      buffer,
-      length,
-      timeout,
-    );
-    if (r < 0) throw _errorMessage(r);
+    try {
+      int r = _libusb.libusb_control_transfer(
+        _devHandle!,
+        requestType,
+        request,
+        value,
+        index,
+        buffer,
+        length,
+        timeout,
+      );
+      if (r < 0) throw _errorMessage(r);
+    } finally {
+      ffi.calloc.free(buffer);
+    }
   }
 
   void unregisterHID() {
@@ -90,17 +94,21 @@ class UsbHidDevice {
     final Pointer<UnsignedChar> buffer = ffi.calloc<UnsignedChar>(0);
     int length = 0;
     int timeout = _defaultTimeOut;
-    int r = _libusb.libusb_control_transfer(
-      _devHandle!,
-      requestType,
-      request,
-      value,
-      index,
-      buffer,
-      length,
-      timeout,
-    );
-    if (r < 0) throw _errorMessage(r);
+    try {
+      int r = _libusb.libusb_control_transfer(
+        _devHandle!,
+        requestType,
+        request,
+        value,
+        index,
+        buffer,
+        length,
+        timeout,
+      );
+      if (r < 0) throw _errorMessage(r);
+    } finally {
+      ffi.calloc.free(buffer);
+    }
   }
 
   Future<void> sendHidDescriptor(List<int> descriptor, int size) async {
@@ -111,30 +119,33 @@ class UsbHidDevice {
     int request = _aoaSetHidReportDesc;
     int value = 0;
     final Pointer<UnsignedChar> buffer = ffi.calloc<UnsignedChar>(size);
-    for (int i = 0; i < size; i++) {
-      buffer[i] = descriptor[i];
-    }
-    int timeout = _defaultTimeOut;
-    int offset = 0;
-    while (offset < size) {
-      int packetLength = size - offset;
-      if (packetLength > maxPacketSize) {
-        packetLength = maxPacketSize;
+    try {
+      for (int i = 0; i < size; i++) {
+        buffer[i] = descriptor[i];
       }
-      int r = _libusb.libusb_control_transfer(
-        _devHandle!,
-        requestType,
-        request,
-        value,
-        offset,
-        buffer + (offset),
-        packetLength,
-        timeout,
-      );
-      offset += packetLength;
-      if (r < 0) throw _errorMessage(r);
+      int timeout = _defaultTimeOut;
+      int offset = 0;
+      while (offset < size) {
+        int packetLength = size - offset;
+        if (packetLength > maxPacketSize) {
+          packetLength = maxPacketSize;
+        }
+        int r = _libusb.libusb_control_transfer(
+          _devHandle!,
+          requestType,
+          request,
+          value,
+          offset,
+          buffer + (offset),
+          packetLength,
+          timeout,
+        );
+        offset += packetLength;
+        if (r < 0) throw _errorMessage(r);
+      }
+    } finally {
+      ffi.calloc.free(buffer);
     }
-    ffi.calloc.free(buffer);
     await Future.delayed(const Duration(milliseconds: 500));
   }
 
@@ -147,22 +158,26 @@ class UsbHidDevice {
     int value = 0;
     int index = 0;
     final Pointer<UnsignedChar> buffer = ffi.calloc<UnsignedChar>(size);
-    for (int i = 0; i < size; i++) {
-      buffer[i] = event[i];
+    try {
+      for (int i = 0; i < size; i++) {
+        buffer[i] = event[i];
+      }
+      int length = size;
+      int timeout = _defaultTimeOut;
+      int r = _libusb.libusb_control_transfer(
+        _devHandle!,
+        requestType,
+        request,
+        value,
+        index,
+        buffer,
+        length,
+        timeout,
+      );
+      if (r < 0) throw _errorMessage(r);
+    } finally {
+      ffi.calloc.free(buffer);
     }
-    int length = size;
-    int timeout = _defaultTimeOut;
-    int r = _libusb.libusb_control_transfer(
-      _devHandle!,
-      requestType,
-      request,
-      value,
-      index,
-      buffer,
-      length,
-      timeout,
-    );
-    if (r < 0) throw _errorMessage(r);
   }
 
   void _loadDescription(Pointer<libusb_device_handle> handle) {

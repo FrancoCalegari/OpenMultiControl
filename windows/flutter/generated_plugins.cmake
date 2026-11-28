@@ -4,9 +4,9 @@
 
 list(APPEND FLUTTER_PLUGIN_LIST
   ble_peripheral
-  screen_retriever
-  share_plus
+  screen_retriever_windows
   url_launcher_windows
+  share_plus
   window_manager
 )
 

@@ -30,6 +30,60 @@ class FileService {
         _ => null,
       };
 
+  Future<String?> get deskflowCorePath async {
+    if (!Platform.isLinux) return null;
+    const candidates = [
+      '/usr/bin/deskflow-core',
+      '/usr/local/bin/deskflow-core',
+    ];
+    for (final path in candidates) {
+      if (await File(path).exists()) return path;
+    }
+    final pathEnv = Platform.environment['PATH'];
+    if (pathEnv != null && pathEnv.isNotEmpty) {
+      for (final dir in pathEnv.split(':')) {
+        if (dir.isEmpty) continue;
+        final candidate = join(dir, 'deskflow-core');
+        if (await File(candidate).exists()) return candidate;
+      }
+    }
+    return null;
+  }
+
+  Future<String> deskflowSettingsPath({
+    required String externalConfigPath,
+    required String screenName,
+    required int port,
+    String? interfaceAddress,
+    String logLevel = 'DEBUG',
+  }) async {
+    final file = File(join(_cachePath, 'deskflow-settings.conf'));
+    final buffer = StringBuffer()
+      ..writeln('[core]')
+      ..writeln('coreMode=2')
+      ..writeln('screenName=$screenName')
+      ..writeln('computerName=$screenName')
+      ..writeln('port=$port');
+    if (interfaceAddress != null && interfaceAddress.isNotEmpty) {
+      buffer.writeln('interface=$interfaceAddress');
+    }
+    buffer
+      ..writeln('preventSleep=false')
+      ..writeln()
+      ..writeln('[security]')
+      ..writeln('tlsEnabled=false')
+      ..writeln()
+      ..writeln('[server]')
+      ..writeln('externalConfig=true')
+      ..writeln('externalConfigFile=$externalConfigPath')
+      ..writeln()
+      ..writeln('[log]')
+      ..writeln('level=$logLevel')
+      ..writeln('toFile=false');
+    await file.writeAsString(buffer.toString());
+    return file.path;
+  }
+
   String? get libUsbBinaryPath {
     return switch (defaultTargetPlatform) {
       TargetPlatform.windows => "libusb.dll",

@@ -1,20 +1,31 @@
+import 'dart:convert';
 import 'dart:developer';
 import 'dart:io';
 
 import 'package:network_info_plus/network_info_plus.dart';
+
+enum SynergyServerBackend { synergy, deskflow }
 
 class SynergyServer {
   static Process? process;
   static const int defaultPort = 25800;
   static final NetworkInfo _networkInfo = NetworkInfo();
 
-  static Future<String?> get address => _networkInfo.getWifiIP();
+  static Future<String?> get address async {
+    if (Platform.isLinux) {
+      return InternetAddress.loopbackIPv4.address;
+    }
+    return await _networkInfo.getWifiIP() ??
+        InternetAddress.loopbackIPv4.address;
+  }
 
   // https://github.com/symless/synergy-core/wiki/Command-Line#options-for-synergy-core---server
   // use screen-name instead the hostname to identify this screen in the configuration.
   static Future<int?> startServer({
     required String serverPath,
     required String configPath,
+    SynergyServerBackend backend = SynergyServerBackend.synergy,
+    String? settingsPath,
     String? screenName,
     String? hostname,
     int? port,
@@ -26,55 +37,65 @@ class SynergyServer {
     bool doNotRestartOnFailure = false,
   }) async {
     List<String> arguments = [];
-    // Add config
-    arguments.addAll(['-c', configPath]);
 
-    // Add address
-    hostname ??= await address;
-    if (hostname != null) {
-      String address = "$hostname:${port ?? defaultPort}";
-      onLogs?.call('Address: $address');
-      arguments.addAll(['-a', address]);
+    if (backend == SynergyServerBackend.deskflow) {
+      if (settingsPath == null) {
+        throw ArgumentError('settingsPath is required for deskflow backend');
+      }
+      arguments.addAll(['server', '--new-instance', '-s', settingsPath]);
+    } else {
+      // Add config
+      arguments.addAll(['-c', configPath]);
+
+      // Add address
+      hostname ??= await address;
+      if (hostname != null) {
+        String bindAddress = "$hostname:${port ?? defaultPort}";
+        onLogs?.call('Address: $bindAddress');
+        arguments.addAll(['-a', bindAddress]);
+      }
+
+      // add server screen
+      if (screenName != null) {
+        arguments.addAll(['-n', screenName]);
+      }
+
+      // run in the foreground.
+      if (foreground) {
+        arguments.add('-f');
+      }
+
+      // Set debug level
+      if (debugLevel != null) {
+        arguments.addAll(['--debug', debugLevel.name]);
+      }
+
+      if (doNotRestartOnFailure) {
+        arguments.add('--no-restart');
+      }
     }
 
-    // add server screen
-    if (screenName != null) {
-      arguments.addAll(['-n', screenName]);
-    }
+    final startedProcess = await Process.start(serverPath, arguments);
+    process = startedProcess;
 
-    // run in the foreground.
-    if (foreground) {
-      arguments.add('-f');
-    }
+    log('Process id: ${startedProcess.pid}');
 
-    // Set debug level
-    if (debugLevel != null) {
-      arguments.addAll(['--debug', debugLevel.name]);
-    }
-
-    if (doNotRestartOnFailure) {
-      arguments.add('--no-restart');
-    }
-
-    process = await Process.start(serverPath, arguments);
-
-    log('Process id: ${process?.pid}');
-
-    process?.stdout.listen((event) {
-      onLogs?.call(String.fromCharCodes(event));
+    startedProcess.stdout.listen((event) {
+      onLogs?.call(utf8.decode(event, allowMalformed: true));
     });
 
-    process?.stderr.listen((event) {
-      onErrors?.call(String.fromCharCodes(event).toString());
+    startedProcess.stderr.listen((event) {
+      onErrors?.call(utf8.decode(event, allowMalformed: true));
     });
 
-    process?.exitCode.then((value) {
+    startedProcess.exitCode.then((value) {
+      if (!identical(process, startedProcess)) return;
+      process = null;
       onErrors?.call('exitCode: $value');
       onStop?.call();
-      stopServer();
     });
 
-    return process?.pid;
+    return startedProcess.pid;
   }
 
   static void stopServer({int? processId}) {

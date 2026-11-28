@@ -4,6 +4,7 @@ class ScreenOptions {
   bool? clipboardSharing;
   int? switchCornerSize;
   String? toggleKeyStroke;
+  String? protocol;
 
   ScreenOptions({
     this.relativeMouseMoves = false,
@@ -11,10 +12,12 @@ class ScreenOptions {
     this.win32KeepForeground,
     this.clipboardSharing,
     this.switchCornerSize,
+    this.protocol,
   });
 
   Map<String, dynamic> toJson() {
     return {
+      if (protocol != null) 'protocol': protocol,
       'relativeMouseMoves': relativeMouseMoves,
       if (win32KeepForeground != null)
         'win32KeepForeground': win32KeepForeground,

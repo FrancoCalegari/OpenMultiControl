@@ -28,6 +28,10 @@ class UhidCommunication {
       await _startUhidSocket();
       // Push server to all devices
       for (String device in devices) {
+        if (_communicationService.existsDevice(device)) {
+          logInfo("UHID client $device already connected, skipping setup");
+          continue;
+        }
         var pushResult = await _adbService.pushUniHubServerFile(device);
         logInfo("Server pushed to $device, $pushResult");
         await _adbService.setPortForwarding(_port, device);

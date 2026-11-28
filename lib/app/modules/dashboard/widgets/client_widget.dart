@@ -40,7 +40,14 @@ class ClientWidget extends StatelessWidget {
                   const SizedBox(width: 16.0),
                   _DirectionWidget(client: client),
                   const Spacer(),
+                  Text(
+                    "${client.screenSize.value.width.toInt()}×${client.screenSize.value.height.toInt()}",
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: Colors.grey,
+                        ),
+                  ),
                   IconButton(
+                    tooltip: 'Screen dimensions & cursor preview',
                     onPressed: () {
                       Navigator.push(
                         context,

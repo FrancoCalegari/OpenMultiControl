@@ -63,6 +63,20 @@ class StorageService {
   set clientDefaultSize(Size size) =>
       _writeDb("clientDefaultSize", [size.width, size.height]);
 
+  Size? getClientSize(String id) {
+    final raw = _readDb("client_size_$id");
+    if (raw is! List || raw.length < 2) return null;
+    final width = (raw[0] as num?)?.toDouble();
+    final height = (raw[1] as num?)?.toDouble();
+    if (width == null || height == null || width <= 0 || height <= 0) {
+      return null;
+    }
+    return Size(width, height);
+  }
+
+  Future<void> setClientSize(String id, Size size) =>
+      _writeDb("client_size_$id", [size.width, size.height]);
+
   AndroidConnectionType get androidConnection {
     String? value = _readDb("androidConnection");
     return AndroidConnectionType.values.firstWhere(

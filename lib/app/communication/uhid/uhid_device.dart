@@ -9,6 +9,7 @@ class UhidDevice {
   Socket? socket;
   Function(String? deviceId)? onDeviceClosed;
   StreamSubscription? _clientServiceSubscription;
+  bool _hidRegistered = false;
 
   UhidDevice({
     required this.socket,
@@ -18,11 +19,12 @@ class UhidDevice {
   Future<String> init() async {
     Completer<String> deviceIdCompleter = Completer();
     _clientServiceSubscription = socket?.listen((data) {
-      String response = utf8.decode(data);
+      String response = utf8.decode(data, allowMalformed: true).trim();
       logInfo('Data from client: $response');
-      if (response.startsWith('device_id:')) {
-        if (!deviceIdCompleter.isCompleted) {
-          deviceId = response.replaceFirst('device_id:', '');
+      for (final line in response.split('\n')) {
+        final trimmed = line.trim();
+        if (trimmed.startsWith('device_id:') && !deviceIdCompleter.isCompleted) {
+          deviceId = trimmed.replaceFirst('device_id:', '').trim();
           deviceIdCompleter.complete(deviceId);
         }
       }
@@ -38,6 +40,7 @@ class UhidDevice {
     _clientServiceSubscription?.cancel();
     socket?.close();
     socket = null;
+    _hidRegistered = false;
   }
 
   void registerHid() {
@@ -46,9 +49,12 @@ class UhidDevice {
       data: combinedReport,
     );
     socket?.add(message.bytes);
+    _hidRegistered = true;
   }
 
   void closeDevice() {
+    if (!_hidRegistered) return;
+    _hidRegistered = false;
     final message = _UhidServerMessage(
       command: _UhidServerMessage.close,
     );

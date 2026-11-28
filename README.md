@@ -34,13 +34,13 @@ Download app for your platform from [Release](https://github.com/rohitsangwan01/
 
 ### Linux
 
-Make sure On `libqt5dbus5` is installed
+Make sure `libqt5dbus5` is installed (for X11) and `deskflow` is installed if running on Wayland:
 
 Ubuntu/Debian-based systems, run:
 
 ```bash
 sudo apt update
-sudo apt install libqt5dbus5
+sudo apt install libqt5dbus5 deskflow
 ```
 
 On Fedora/RHEL/CentOS, run:

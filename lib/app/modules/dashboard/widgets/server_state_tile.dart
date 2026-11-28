@@ -30,11 +30,19 @@ class ServerStateTile extends StatelessWidget {
                 )
               ],
             ),
-            subtitle: Text(
-              "Start server to capture mouse and keyboard events",
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: Colors.grey,
-                  ),
+            subtitle: Builder(
+              builder: (context) {
+                final hostSize = SynergyService.to.hostScreenSize.value;
+                final sizeLabel = hostSize != null
+                    ? " (Host: ${hostSize.width.toInt()}×${hostSize.height.toInt()})"
+                    : "";
+                return Text(
+                  "Start server to capture mouse and keyboard events$sizeLabel",
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: Colors.grey,
+                      ),
+                );
+              },
             ),
             trailing: Switch.adaptive(
               value: SynergyService.to.isSynergyServerRunning.value,
