@@ -1,4 +1,4 @@
-title: UniControlHub
+title: OpenMultiControl
 contents:
   - x: 448
     y: 150
@@ -7,4 +7,4 @@ contents:
   - x: 192
     y: 150
     type: file
-    path: UniControlHub.app
+    path: OpenMultiControl.app

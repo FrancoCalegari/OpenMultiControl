@@ -7,7 +7,7 @@ Pod::Spec.new do |s|
                            DESC
     s.homepage         = 'http://example.com'
     s.license          = { :file => '../LICENSE' }
-    s.author           = { 'UniControlHub' => 'email@example.com' }
+    s.author           = { 'OpenMultiControl' => 'email@example.com' }
     s.source           = { :path => '.' }
     s.source_files     = 'Classes/**/*'
 
