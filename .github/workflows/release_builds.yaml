@@ -36,14 +36,22 @@ jobs:
         run: flutter config --enable-linux-desktop
       - name: Activate Packaging Tool
         run: dart pub global activate flutter_distributor
-      - name: Release App
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: flutter_distributor release --name publish --jobs linux
+      - name: Package Linux App
+        run: flutter_distributor release --name bundle --jobs linux
+      - name: Rename Artifact
+        run: |
+          for f in dist/*/uni_control_hub-*; do
+            [ -e "$f" ] && mv "$f" "${f/uni_control_hub-/OpenMultiControl-}"
+          done
+      - name: Upload Linux Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-deb
+          path: dist/*/*.deb
 
   # Runs on Windows x64
   windows:
-    if: ${{github.event.inputs.platform == 'windows' || github.event.inputs.platform == 'all'}}
+    if: ${{ github.event.inputs.platform == 'windows' || github.event.inputs.platform == 'all' }}
     runs-on: windows-latest
     steps:
       - name: Git Checkout
@@ -56,14 +64,23 @@ jobs:
         run: flutter config --enable-windows-desktop
       - name: Activate Packaging Tool
         run: dart pub global activate flutter_distributor
-      - name: Release App
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: flutter_distributor release --name publish --jobs windows
+      - name: Package Windows App
+        run: flutter_distributor release --name bundle --jobs windows
+      - name: Rename Artifact
+        shell: bash
+        run: |
+          for f in dist/*/uni_control_hub-*; do
+            [ -e "$f" ] && mv "$f" "${f/uni_control_hub-/OpenMultiControl-}"
+          done
+      - name: Upload Windows Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-exe
+          path: dist/*/*.exe
 
   # Runs on Macos Arm64
   macos:
-    if: ${{github.event.inputs.platform == 'macos' || github.event.inputs.platform == 'all'}}
+    if: ${{ github.event.inputs.platform == 'macos' || github.event.inputs.platform == 'all' }}
     runs-on: macos-latest
     steps:
       - name: Git Checkout
@@ -78,7 +95,44 @@ jobs:
         run: flutter config --enable-macos-desktop
       - name: Activate Packaging Tool
         run: dart pub global activate flutter_distributor
-      - name: Release App
+      - name: Package macOS App
+        run: flutter_distributor release --name bundle --jobs macos
+      - name: Rename Artifact
+        run: |
+          for f in dist/*/uni_control_hub-*; do
+            [ -e "$f" ] && mv "$f" "${f/uni_control_hub-/OpenMultiControl-}"
+          done
+      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-dmg
+          path: dist/*/*.dmg
+
+  # Create GitHub Release with all built artifacts
+  release:
+    needs: [linux, windows, macos]
+    if: ${{ always() && (needs.linux.result == 'success' || needs.windows.result == 'success' || needs.macos.result == 'success') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Git Checkout
+        uses: actions/checkout@v4
+      - name: Read Version
+        id: version
+        run: |
+          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Download Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-artifacts
+          merge-multiple: true
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          name: OpenMultiControl v${{ steps.version.outputs.version }}
+          files: release-artifacts/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: flutter_distributor release --name publish --jobs macos
