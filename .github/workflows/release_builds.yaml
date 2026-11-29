@@ -13,6 +13,9 @@ on:
           - windows
           - macos
 
+permissions:
+  contents: write
+
 jobs:
   # Runs on Linux x64
   linux:

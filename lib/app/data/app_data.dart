@@ -3,7 +3,7 @@ class AppData {
   static const String appName = "OpenMultiControl";
 
   static const gitIssueUrl =
-      "https://github.com/rohitsangwan01/uni_control_hub/issues";
+      "https://github.com/FrancoCalegari/OpenMultiControl/issues";
 }
 
 class AppImages {

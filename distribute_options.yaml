@@ -1,8 +1,8 @@
 # flutter_distributor release --name bundle
 # flutter_distributor package --platform macos --targets dmg --artifact-name '{{name}}-{{version}}-{{platform}}-arm.{{ext}}'
-# flutter_distributor publish --path APP_PATH --targets github --github-repo-owner=rohitsangwan01 --github-repo-name uni_control_hub
+# flutter_distributor publish --path APP_PATH --targets github --github-repo-owner=FrancoCalegari --github-repo-name OpenMultiControl
 output: dist/
-artifact_name: '{{name}}-{{version}}-{{platform}}.{{ext}}'
+artifact_name: 'OpenMultiControl-{{version}}-{{platform}}.{{ext}}'
 releases:
   ## Only Build Locally
   - name: bundle
@@ -29,8 +29,8 @@ releases:
         publish:
           target: github
           args:
-            repo-owner: rohitsangwan01
-            repo-name: uni_control_hub
+            repo-owner: FrancoCalegari
+            repo-name: OpenMultiControl
       - name: windows
         package:
             platform: windows
@@ -38,8 +38,8 @@ releases:
         publish:
           target: github
           args:
-            repo-owner: rohitsangwan01
-            repo-name: uni_control_hub
+            repo-owner: FrancoCalegari
+            repo-name: OpenMultiControl
       - name: linux
         package:
             platform: linux
@@ -47,5 +47,5 @@ releases:
         publish:
           target: github
           args:
-            repo-owner: rohitsangwan01
-            repo-name: uni_control_hub
+            repo-owner: FrancoCalegari
+            repo-name: OpenMultiControl
